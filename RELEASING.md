@@ -31,17 +31,23 @@ Versions look like `<upstream-base>.<N>+dev`, where `<upstream-base>` is the
 upstream release that `dev` is currently based on:
 
 - Upstream at `1.1.0` → our releases are `1.1.0.1+dev`, `1.1.0.2+dev`, … `1.1.0.10+dev`.
-- When upstream releases a new version, sync it in (see below) and restart at
-  `N = 1` on that version: upstream `1.2.0` → `1.2.0.1+dev`.
+- When upstream releases a new version, merge it into `dev` (see below) and
+  release that merge itself as `N = 0` on the new base; our own releases then
+  continue at `N = 1`: upstream `1.2.0` → sync release `1.2.0.0+dev`, then
+  `1.2.0.1+dev`, `1.2.0.2+dev`, ….
 - `dev` is based on upstream `0.10.1`, so releases here are `0.10.1.1+dev`,
   `0.10.1.2+dev`, and so on.
 
 Why this shape: HACS and Home Assistant compare versions with
 `awesomeversion`. It ranks `1.1.0.N+dev` above the upstream `1.1.0` it is
 built on, orders each `N` numerically (`1.1.0.10+dev` > `1.1.0.9+dev`), ranks
-the next upstream release (`1.2.0`) above all of them, and ranks the first
-build on that new base (`1.2.0.1+dev`) above `1.2.0`. Checked against Home
-Assistant 2026.12.1, HACS 2.0.5 and awesomeversion 25.8.0.
+the next upstream release (`1.2.0`) above all of them, ranks the sync release
+on that new base (`1.2.0.0+dev`) above every `1.1.0.N+dev`, and ranks the
+following builds (`1.2.0.1+dev`, …) above both `1.2.0.0+dev` and `1.2.0`.
+`1.2.0.0+dev` itself is neither above nor below upstream `1.2.0` (both `>` and
+`<` are false), so it does not rank as newer than the upstream release it
+merges. Checked against Home Assistant 2026.12.1, HACS 2.0.5 and
+awesomeversion 25.8.0.
 
 Rules:
 
@@ -100,7 +106,10 @@ version**: leave it, and release the fix as the next `N`.
 
 ## Syncing upstream
 
-When upstream publishes a new release (say `1.2.0`):
+When upstream publishes a new release (say `1.2.0`), it is merged into `dev`
+with a real merge commit (never rebased or squashed), and that merge commit is
+released as `v1.2.0.0+dev`. Our own releases on that base then continue at
+`v1.2.0.1+dev`, `v1.2.0.2+dev`, …. A daily automation does this.
 
 1. Update `main` to match upstream exactly:
 
@@ -118,16 +127,16 @@ When upstream publishes a new release (say `1.2.0`):
 
    ```bash
    git checkout -b sync-upstream-1.2.0 dev
-   git merge main
+   git merge --no-ff --no-commit main
    ```
 
    Resolve conflicts. In `manifest.json`, keep our `version` format and our
    `documentation`/`issue_tracker` links, and set the version to the new base,
-   `1.2.0.1+dev`.
+   `1.2.0.0+dev`, as part of the merge commit itself. Then `git commit`.
 
-3. Fast-forward `dev` to the sync branch and push it (no pull request). This
-   is the one case that keeps a merge commit, because upstream history must
-   be preserved:
+3. Fast-forward `dev` to the sync branch and push it (no pull request). The
+   fast-forward keeps the merge commit as it is; this is the one case with a
+   merge commit on `dev`, because upstream history must be preserved:
 
    ```bash
    git checkout dev
@@ -136,7 +145,14 @@ When upstream publishes a new release (say `1.2.0`):
    git branch -d sync-upstream-1.2.0
    ```
 
-   Then release as above (tag `v1.2.0.1+dev`).
+4. Release the merge commit as above, tagging it `v1.2.0.0+dev`:
+
+   ```bash
+   git tag v1.2.0.0+dev
+   git push origin v1.2.0.0+dev
+   ```
+
+   The next release of our own work on this base is `v1.2.0.1+dev`.
 
 ## Working on an issue
 
