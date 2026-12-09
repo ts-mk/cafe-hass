@@ -16,7 +16,7 @@ validation (`hacs.yml` and the release workflow) therefore ignores the
 | --- | --- |
 | `main` | Mirror of upstream `main`. Never gets our own commits. |
 | `dev` | Upstream plus our changes. All releases are cut from here. |
-| feature branches | One per piece of work, branched off `dev` and merged back into `dev` by pull request. |
+| work branches | One per piece of work, branched off `dev`, squashed to one commit, rebased onto `origin/dev` and pushed straight to `dev` as a fast-forward (no pull request, no merge commit). The branch is deleted afterwards. |
 
 Remotes in a local clone:
 
@@ -68,8 +68,8 @@ Pushing a version tag publishes the release; nobody creates it by hand.
 
 1. Make sure everything for the release is merged into `dev` and CI is green.
 2. Bump `"version"` in `custom_components/cafe/manifest.json` to the next
-   version (e.g. `0.10.1.1+dev` → `0.10.1.2+dev`) in one commit on `dev`
-   (directly, or through a pull request into **`dev`**, never `main`).
+   version (e.g. `0.10.1.1+dev` → `0.10.1.2+dev`) in one commit pushed
+   directly to **`dev`** (never `main`).
 3. Push `dev` and wait for CI on that commit to go green.
 4. Tag that commit with `v` followed by the manifest version and push the tag:
 
@@ -114,7 +114,7 @@ When upstream publishes a new release (say `1.2.0`):
    If the fast-forward fails, `main` has drifted from upstream; find out why
    before forcing anything.
 
-2. Merge it into `dev` on a branch, through a pull request:
+2. Merge it into `dev` on a sync branch:
 
    ```bash
    git checkout -b sync-upstream-1.2.0 dev
@@ -125,5 +125,28 @@ When upstream publishes a new release (say `1.2.0`):
    `documentation`/`issue_tracker` links, and set the version to the new base,
    `1.2.0.1+dev`.
 
-3. Open a pull request into `dev`, merge it, and release as above (tag
-   `v1.2.0.1+dev`).
+3. Fast-forward `dev` to the sync branch and push it (no pull request). This
+   is the one case that keeps a merge commit, because upstream history must
+   be preserved:
+
+   ```bash
+   git checkout dev
+   git merge --ff-only sync-upstream-1.2.0
+   git push origin dev
+   git branch -d sync-upstream-1.2.0
+   ```
+
+   Then release as above (tag `v1.2.0.1+dev`).
+
+## Working on an issue
+
+Issue work is tracked in upstream issues (FezVrasta/cafe-hass). Commit the
+fix as one commit with the subject `Fixes upstream issue N`; the body starts
+with the issue title, followed by the line
+`Upstream: FezVrasta/cafe-hass issue N`.
+
+Never write a hash sign followed by a number, an `owner/repo` reference with
+a hash and number, or an issue URL in anything pushed here (commit messages,
+docs, code). This fork has Issues disabled, so GitHub resolves such
+references to the upstream issue and adds a visible "referenced this issue"
+entry there.
