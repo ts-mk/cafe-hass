@@ -1,35 +1,113 @@
 name: Release
 
+# Pushing a version tag publishes the release. The tag is "v" followed by
+# the manifest.json version, e.g. v0.10.1.1+dev for 0.10.1.1+dev, the same
+# way upstream tags v0.10.1 for 0.10.1 (see RELEASING.md).
+#
+# The filter is a GitHub glob, not a regex: "+" means "one or more of the
+# preceding character" and "\+" is a literal plus. It matches v0.10.1.1+dev
+# and v1.1.0.10+dev, and not upstream's v0.10.1 or a tag without the "v".
+# The "Check tag" step below repeats the check as an anchored regex.
 on:
-  release:
-    types: [published]
-  workflow_dispatch:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+.[0-9]+\+dev'
+
+permissions:
+  contents: read
 
 jobs:
-  build-and-upload:
+  check:
+    name: Check tag
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      packages: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check tag format
+        run: |
+          PATTERN='^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\+dev$'
+          if ! [[ "$TAG" =~ $PATTERN ]]; then
+            echo "::error::Tag '$TAG' is not a release tag like v0.10.1.1+dev"
+            exit 1
+          fi
 
       # The manifest version is the only version that ships: HA and HACS read
       # it, and the frontend imports it for the version label. It must equal
       # the release tag without its leading "v" (tag v0.10.1.1+dev, manifest
       # 0.10.1.1+dev, as upstream does with v0.10.1 and 0.10.1), or HACS would
       # offer an update that installs a different version than it names.
-      - name: Check manifest version matches the release tag
-        env:
-          TAG: ${{ github.ref_name }}
+      - name: Check manifest version matches the tag
         run: |
           VERSION=$(python3 -c "import json; print(json.load(open('custom_components/cafe/manifest.json'))['version'])")
-          if [ "v$VERSION" != "$TAG" ]; then
-            echo "::error file=custom_components/cafe/manifest.json::manifest.json version '$VERSION' does not match release tag '$TAG' (expected tag 'v$VERSION')"
+          if [ "$VERSION" != "${TAG#v}" ]; then
+            echo "::error file=custom_components/cafe/manifest.json::manifest.json version '$VERSION' does not match tag '$TAG' (expected tag 'v$VERSION')"
             exit 1
           fi
-          echo "manifest.json version $VERSION matches release tag: $TAG"
+          echo "manifest.json version $VERSION matches tag: $TAG"
+
+      - name: Check the tagged commit is on dev
+        run: |
+          git fetch --no-tags origin dev
+          COMMIT=$(git rev-parse HEAD)
+          if ! git merge-base --is-ancestor "$COMMIT" FETCH_HEAD; then
+            echo "::error::Tag '$TAG' points at $COMMIT, which is not on dev. Releases are cut from dev only."
+            exit 1
+          fi
+          echo "$COMMIT is on dev"
+
+      - name: Check no release exists for the tag
+        run: |
+          if gh release view "$TAG" >/dev/null 2>gh-error.txt; then
+            echo "::error::A release for '$TAG' already exists. Never reuse a version."
+            exit 1
+          fi
+          if ! grep -q 'release not found' gh-error.txt; then
+            cat gh-error.txt
+            echo "::error::Could not check for an existing release for '$TAG'"
+            exit 1
+          fi
+          echo "No release for $TAG yet"
+
+  # Releases created with GITHUB_TOKEN do not trigger other workflows, so
+  # hacs.yml never sees this release. Validate here, before publishing.
+  hacs:
+    name: HACS validation
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: HACS validation
+        # hacs/action publishes no current release tags; pinned to main as of
+        # 2026-12-09.
+        uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa
+        with:
+          category: integration
+          # ts-mk/cafe-hass has Issues disabled and no topics on purpose
+          # (see RELEASING.md).
+          ignore: brands issues topics
+
+  release:
+    name: Build and publish
+    needs: [check, hacs]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -55,8 +133,8 @@ jobs:
       - name: Verify www directory was created
         run: |
           ls -la custom_components/cafe/
-          ls -la custom_components/cafe/www/ || echo "www directory missing!"
-          ls -la custom_components/cafe/www/assets/ || echo "assets directory missing!"
+          ls -la custom_components/cafe/www/
+          ls -la custom_components/cafe/www/assets/
 
       - name: Create release archives
         run: |
@@ -69,13 +147,16 @@ jobs:
           cd ../..
 
           echo "Created archives:"
-          ls -la *.zip *.tar.gz
+          ls -la cafe.zip cafe.tar.gz
 
-      - name: Upload Release Assets
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            cafe.zip
-            cafe.tar.gz
-          tag_name: ${{ github.ref_name }}
-          token: ${{ secrets.GITHUB_TOKEN }}
+      # A normal release, never a pre-release or draft: HACS hides
+      # pre-releases unless the user has opted into beta versions.
+      - name: Publish release
+        run: |
+          gh release create "$TAG" cafe.zip cafe.tar.gz \
+            --verify-tag \
+            --title "C.A.F.E. $TAG" \
+            --generate-notes \
+            --prerelease=false \
+            --draft=false \
+            --latest

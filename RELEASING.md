@@ -7,7 +7,7 @@ extra changes on top of upstream and publishes its own releases through HACS.
 This repository is for the owner's own use, not for other people: it has
 **Issues intentionally disabled** and no topics, and work is tracked in
 upstream issues. `manifest.json` points `issue_tracker` at upstream. HACS
-validation (`hacs.yml`) therefore ignores the
+validation (`hacs.yml` and the release workflow) therefore ignores the
 `issues` and `topics` checks on purpose, along with `brands`.
 
 ## Branches
@@ -49,7 +49,7 @@ Rules:
 - **Git tag == GitHub Release tag == `v` + `manifest.json` version.** The
   manifest carries the bare version (`0.10.1.1+dev`, as Home Assistant expects)
   and the tag adds a leading `v` (`v0.10.1.1+dev`), the same as upstream (tag
-  `v0.10.1`, manifest `0.10.1`). `release.yml` fails the release if
+  `v0.10.1`, manifest `0.10.1`). `release.yml` refuses to publish if
   `custom_components/cafe/manifest.json` disagrees with the tag.
 - **Publish as a normal release, never a pre-release.** HACS hides
   pre-releases unless the user has turned on beta versions.
@@ -64,20 +64,39 @@ sidebar; the `package.json` versions are internal and are not changed.
 
 ## Release checklist
 
+Pushing a version tag publishes the release; nobody creates it by hand.
+
 1. Make sure everything for the release is merged into `dev` and CI is green.
-2. On a branch off `dev`, bump `"version"` in
-   `custom_components/cafe/manifest.json` to the next version
-   (e.g. `0.10.1.1+dev` → `0.10.1.2+dev`).
-3. Open a pull request into **`dev`** (never `main`) and merge it once CI passes.
-4. Create the GitHub Release from `dev`:
-   - Tag: `v` followed by the manifest version, e.g. `v0.10.1.2+dev`, targeting `dev`.
-   - Title: `C.A.F.E. v0.10.1.2+dev`.
-   - Notes: the user-facing changes since the previous release.
-   - Leave **"Set as a pre-release" unchecked**; publish it as a normal release.
-5. Check the **Release** workflow run: it verifies the version and attaches
-   `cafe.zip` and `cafe.tar.gz`, which HACS installs. If the version check
-   fails, delete the release and tag, fix the manifest on `dev`, and release
-   again with a new version.
+2. Bump `"version"` in `custom_components/cafe/manifest.json` to the next
+   version (e.g. `0.10.1.1+dev` → `0.10.1.2+dev`) in one commit on `dev`
+   (directly, or through a pull request into **`dev`**, never `main`).
+3. Push `dev` and wait for CI on that commit to go green.
+4. Tag that commit with `v` followed by the manifest version and push the tag:
+
+   ```bash
+   git tag v0.10.1.2+dev
+   git push origin v0.10.1.2+dev
+   ```
+
+5. The **Release** workflow does the rest. It refuses the tag unless it looks
+   like `vX.Y.Z.N+dev`, matches the manifest version, points at a commit on
+   `dev`, and has no release yet. It then runs HACS validation, builds the
+   frontend, and publishes the release `C.A.F.E. v0.10.1.2+dev` with
+   generated notes and `cafe.zip` / `cafe.tar.gz` attached (HACS installs
+   those), as a normal release marked latest — never a pre-release or draft.
+   Edit the notes afterwards if they need a user-facing summary.
+
+If the workflow fails **before publishing** (no release exists for the tag),
+delete the tag, fix the problem on `dev`, and tag again:
+
+```bash
+git tag -d v0.10.1.2+dev
+git push origin :refs/tags/v0.10.1.2+dev
+# fix on dev, push, wait for CI, then tag and push again
+```
+
+If a release for the version was already published, **never reuse that
+version**: leave it, and release the fix as the next `N`.
 
 ## Syncing upstream
 
