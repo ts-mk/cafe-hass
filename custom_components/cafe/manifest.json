@@ -1,7 +1,7 @@
 {
   "domain": "cafe",
   "name": "C.A.F.E.",
-  "version": "0.10.1.0+dev",
+  "version": "0.10.1.1+dev",
   "codeowners": [],
   "config_flow": true,
   "dependencies": ["frontend", "http"],
