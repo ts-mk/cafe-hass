@@ -10,13 +10,14 @@
 </p>
 
 <p align="center">
-  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=FezVrasta&repository=cafe-hass&category=integration">
+  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=ts-mk&repository=cafe-hass&category=integration">
     <img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open this repository in HACS">
   </a>
 </p>
 
 <p align="center">
-  <img src="https://github.com/FezVrasta/cafe-hass/actions/workflows/ci.yml/badge.svg" alt="CI">
+  <a href="https://github.com/ts-mk/cafe-hass/actions/workflows/ci.yml?query=branch%3Adev"><img src="https://github.com/ts-mk/cafe-hass/actions/workflows/ci.yml/badge.svg?branch=dev" alt="CI"></a>
+  <a href="https://github.com/ts-mk/cafe-hass/releases/latest"><img src="https://img.shields.io/github/v/release/ts-mk/cafe-hass?sort=semver" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/HACS-custom-41BDF5.svg" alt="HACS custom repository">
   <img src="https://img.shields.io/badge/Home%20Assistant-2024.1%2B-41BDF5" alt="Home Assistant 2024.1+">
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT">
@@ -24,6 +25,9 @@
 </p>
 
 ---
+
+> [!NOTE]
+> **This is a personal downstream build of [FezVrasta/cafe-hass](https://github.com/FezVrasta/cafe-hass)** with extra changes on top. It is not intended for general use and has no issue tracker: **install [the upstream integration](https://github.com/FezVrasta/cafe-hass) instead**, and report problems there. C.A.F.E. is created and maintained by [Federico Zivolo](https://github.com/FezVrasta); all credit for the project goes upstream. Builds from this repository are versioned `X.Y.Z.N+dev` and tagged `vX.Y.Z.N+dev` (for example `v0.10.1.1+dev`, the first build on upstream 0.10.1) and HACS orders them above the upstream release they are based on. See [RELEASING.md](RELEASING.md) for the branch model and version scheme.
 
 **C.A.F.E.** is a visual flow editor that brings Node-RED-style power to Home Assistant **without the external engine**. It transpiles your visual diagrams into 100% compliant, native Home Assistant logic stored directly in the core system.
 
@@ -89,13 +93,22 @@ C.A.F.E. is architected with strict engineering principles to ensure your home r
 
 ### Installation via HACS (Recommended)
 
+These steps install this downstream build. To install upstream C.A.F.E., follow [its README](https://github.com/FezVrasta/cafe-hass#readme) instead.
+
 1. **Install HACS**: Ensure [HACS](https://hacs.xyz/) is installed.
 2. **Add Custom Repository**:
    - Go to **HACS** → **Integrations**
    - Click the **⋮** menu → **Custom repositories**
-   - Add: `https://github.com/FezVrasta/cafe-hass` as an **Integration**.
+   - Add: `https://github.com/ts-mk/cafe-hass` as an **Integration**.
+   - Or use the **Open in HACS** button above.
 3. **Install & Restart**: Find **C.A.F.E.** in HACS, download it, and restart Home Assistant.
 4. **Enable**: Go to **Settings** → **Devices & Services** → **Add Integration** → Search for **C.A.F.E.**
+
+### Manual Installation
+
+1. Download `cafe.zip` from the [latest release](https://github.com/ts-mk/cafe-hass/releases/latest).
+2. Extract it into `config/custom_components/cafe/` on your Home Assistant instance.
+3. Restart Home Assistant, then enable the integration as in step 4 above.
 
 ---
 

@@ -2,9 +2,9 @@ name: HACS Validation
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
-    branches: [main]
+    branches: [main, dev]
   release:
     types: [published]
 
@@ -21,7 +21,7 @@ jobs:
         uses: hacs/action@main
         with:
           category: integration
-          ignore: brands
+          ignore: brands issues topics
 
       - name: Validate integration structure
         run: |
@@ -143,7 +143,11 @@ jobs:
   update-hacs-version:
     name: Update HACS Version
     runs-on: ubuntu-latest
-    if: github.event_name == 'release'
+    # Upstream only. This job commits the release version to main and pushes
+    # it. In the downstream fork main mirrors upstream and never takes our
+    # commits, and release.yml already refuses a release whose manifest
+    # version differs from the tag, so there is nothing for it to do there.
+    if: github.event_name == 'release' && github.repository == 'FezVrasta/cafe-hass'
 
     steps:
       # Check out the default branch, not the tag. A release event leaves the

@@ -15,6 +15,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # The manifest version is the only version that ships: HA and HACS read
+      # it, and the frontend imports it for the version label. It must equal
+      # the release tag without its leading "v" (tag v0.10.1.1+dev, manifest
+      # 0.10.1.1+dev, as upstream does with v0.10.1 and 0.10.1), or HACS would
+      # offer an update that installs a different version than it names.
+      - name: Check manifest version matches the release tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION=$(python3 -c "import json; print(json.load(open('custom_components/cafe/manifest.json'))['version'])")
+          if [ "v$VERSION" != "$TAG" ]; then
+            echo "::error file=custom_components/cafe/manifest.json::manifest.json version '$VERSION' does not match release tag '$TAG' (expected tag 'v$VERSION')"
+            exit 1
+          fi
+          echo "manifest.json version $VERSION matches release tag: $TAG"
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
