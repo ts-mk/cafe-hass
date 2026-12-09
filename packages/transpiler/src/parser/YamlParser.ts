@@ -905,25 +905,25 @@ export class YamlParser {
 
     const routing = new Map<number, string>();
 
-    // Match {% if trigger.idx == "N" %}nodeId or {% elif trigger.idx == "N" %}nodeId
+    // {% if trigger.idx == "N" %}nodeId or {% elif trigger.idx == "N" %}nodeId
     // trigger.idx is a string in HA, so index is quoted; node IDs are NOT quoted
-    const ifPattern =
-      /{%\s*(?:if|elif)\s+trigger\.idx\s*==\s*["'](\d+)["']\s*%}\s*([^{%]+?)(?={%|$)/g;
-    const matches = entryNodeId.matchAll(ifPattern);
+    const branchPattern = /^(?:if|elif)\s+trigger\.idx\s*==\s*["'](\d+)["']$/;
+    let elseTarget: string | undefined;
 
-    for (const match of matches) {
-      const triggerIdx = parseInt(match[1], 10);
-      const nodeId = match[2].trim();
-      routing.set(triggerIdx, nodeId);
+    for (const { statement, text } of this.splitJinjaStatements(entryNodeId)) {
+      const match = statement.match(branchPattern);
+      if (match) {
+        routing.set(parseInt(match[1], 10), text.trim());
+      } else if (statement === 'else') {
+        elseTarget = text.trim();
+      }
     }
 
-    // Match {% else %}nodeId for the default case (last trigger if not explicitly matched)
-    const elseMatch = entryNodeId.match(/{%\s*else\s*%}\s*([^{%]+?)(?={%|$)/);
-    if (elseMatch && routing.size > 0) {
+    if (elseTarget && routing.size > 0) {
       // The else branch is for the last trigger index not explicitly matched
       // Find the highest trigger index and add 1
       const maxIdx = Math.max(...routing.keys());
-      routing.set(maxIdx + 1, elseMatch[1].trim());
+      routing.set(maxIdx + 1, elseTarget);
     }
 
     return routing.size > 0 ? routing : null;
@@ -1256,18 +1256,16 @@ export class YamlParser {
           if (currentNodeValue.includes('{%') && currentNodeValue.includes('%}')) {
             nodeType = 'condition';
 
-            // Extract true and false targets
-            const trueMatch = currentNodeValue.match(/{%\s*if[^%]*%}\s*"?([^"'{%]+?)"?(?=\s*{%)/);
-            const falseMatch = currentNodeValue.match(/{%\s*else\s*%}\s*"?([^"'{%]+?)"?(?=\s*{%)/);
-
-            trueTarget = trueMatch ? trueMatch[1] : null;
-            falseTarget = falseMatch ? falseMatch[1] : null;
-
-            // Extract condition expression from Jinja template
-            const conditionMatch = currentNodeValue.match(/{%\s*if\s+(.+?)\s*%}/);
-            if (conditionMatch) {
-              const conditionExpr = conditionMatch[1];
-              Object.assign(data, this.parseJinjaCondition(conditionExpr));
+            // {% if <condition> %}trueTarget{% else %}falseTarget{% endif %}
+            for (const { statement, text } of this.splitJinjaStatements(currentNodeValue)) {
+              const target = text.trim().replace(/^"(.*)"$/, '$1') || null;
+              const ifMatch = statement.match(/^if\s+(.+)$/s);
+              if (ifMatch) {
+                trueTarget = target;
+                Object.assign(data, this.parseJinjaCondition(ifMatch[1]));
+              } else if (statement === 'else') {
+                falseTarget = target;
+              }
             }
           } else {
             // Simple transition
@@ -1446,6 +1444,46 @@ export class YamlParser {
 
     // Fallback to template condition
     return { condition: 'template', value_template: `{{ ${trimmed} }}` };
+  }
+
+  /**
+   * Split a template into its `{% ... %}` statements, each paired with the
+   * literal text that follows it up to the next statement. A statement ends at
+   * the first `%}` outside a quoted string literal, so literals such as
+   * `strftime('%H:%M')` or `'%}'` don't cut it short. Whitespace-control
+   * dashes (`{%-` / `-%}`) are dropped from the statement.
+   */
+  private splitJinjaStatements(template: string): Array<{ statement: string; text: string }> {
+    const result: Array<{ statement: string; text: string }> = [];
+    let start = template.indexOf('{%');
+    while (start !== -1) {
+      let quote: string | null = null;
+      let end = -1;
+      for (let i = start + 2; i < template.length - 1; i++) {
+        const ch = template[i];
+        if (quote) {
+          if (ch === '\\') i++;
+          else if (ch === quote) quote = null;
+        } else if (ch === "'" || ch === '"') {
+          quote = ch;
+        } else if (ch === '%' && template[i + 1] === '}') {
+          end = i;
+          break;
+        }
+      }
+      if (end === -1) break;
+
+      const next = template.indexOf('{%', end + 2);
+      result.push({
+        statement: template
+          .slice(start + 2, end)
+          .replace(/^-|-$/g, '')
+          .trim(),
+        text: template.slice(end + 2, next === -1 ? undefined : next),
+      });
+      start = next;
+    }
+    return result;
   }
 
   /**
