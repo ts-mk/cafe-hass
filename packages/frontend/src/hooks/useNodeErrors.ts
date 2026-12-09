@@ -1,5 +1,7 @@
 import type { NodeValidationError } from '@cafe/shared';
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import { translateNodeErrors } from '@/lib/node-error-keys';
 import { useFlowStore } from '@/store/flow-store';
 
 /**
@@ -14,9 +16,10 @@ export function useNodeErrors(nodeId: string): {
   getRootError: () => string | undefined;
 } {
   const errors = useFlowStore((s) => s.nodeErrors.get(nodeId));
+  const { t } = useTranslation('errors');
 
   const result = useMemo(() => {
-    const errorList = errors ?? [];
+    const errorList = translateNodeErrors(errors ?? [], t);
 
     /**
      * Get error message for a specific field path.
@@ -43,7 +46,7 @@ export function useNodeErrors(nodeId: string): {
       getFieldError,
       getRootError,
     };
-  }, [errors]);
+  }, [errors, t]);
 
   return result;
 }

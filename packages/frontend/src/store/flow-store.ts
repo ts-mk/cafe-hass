@@ -23,6 +23,7 @@ import { persist } from 'zustand/middleware';
 import { shallow } from 'zustand/shallow';
 import type { AutomationTrace } from '@/lib/ha-api';
 import { getHomeAssistantAPI } from '@/lib/ha-api';
+import { NodeErrorKeys } from '@/lib/node-error-keys';
 import { generateNodeId, generateUUID } from '@/lib/utils';
 import type { HomeAssistant } from '@/types/hass';
 import { cafeIndexedDBStorage } from '@/utils/indexeddb-storage';
@@ -340,9 +341,18 @@ function assertNodesAreValid(
   );
 }
 
+/**
+ * A `condition: trigger` node's `id` names the trigger(s) it matches, it is
+ * not an id of its own, so it must never take part in the uniqueness check.
+ */
+function isTriggerConditionData(data: FlowNodeData): boolean {
+  return data.condition === 'trigger';
+}
+
 function findDuplicateIdErrors(nodes: Node<FlowNodeData>[]): Map<string, NodeValidationError> {
   const idToNodeIds = new Map<string, string[]>();
   for (const node of nodes) {
+    if (isTriggerConditionData(node.data)) continue;
     const id = node.data.id;
     if (typeof id !== 'string' || id.trim() === '') continue;
     idToNodeIds.set(id, [...(idToNodeIds.get(id) ?? []), node.id]);
@@ -352,7 +362,7 @@ function findDuplicateIdErrors(nodes: Node<FlowNodeData>[]): Map<string, NodeVal
   for (const [, nodeIds] of idToNodeIds) {
     if (nodeIds.length < 2) continue;
     for (const nodeId of nodeIds) {
-      errors.set(nodeId, { path: ['id'], message: 'errors:validation.node.duplicateId' });
+      errors.set(nodeId, { path: ['id'], message: NodeErrorKeys.DUPLICATE_ID });
     }
   }
   return errors;
